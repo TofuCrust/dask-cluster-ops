@@ -1,0 +1,41 @@
+name: Deploy Dask Cluster via Ansible
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    name: Run Ansible on Campus Master Node
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tarik Kode (Checkout)
+        uses: actions/checkout@v4
+
+      - name: Connect to Tailscale VPN
+        uses: tailscale/github-action@v2
+        with:
+          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+
+      - name: Eksekusi Ansible via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
+          port: 42022
+          script: |
+            cd ~/dask-cluster
+            
+            # Setup Git kredensial menggunakan PAT Token
+            git remote set-url origin https://${{ github.actor }}:${{ secrets.PAT_TOKEN }}@github.com/${{ github.repository }}.git
+            
+            # Tarik pembaruan playbook terbaru dari GitHub
+            git fetch origin main
+            git reset --hard origin/main
+            
+            # Eksekusi Ansible! 
+            # Kita bypass prompt -K dengan menyelipkan password sudo via extra-vars
+            ansible-playbook -i hosts.ini setup-worker.yml --extra-vars "ansible_become_pass=${{ secrets.WORKER_SUDO_PASSWORD }}"
